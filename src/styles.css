@@ -74,14 +74,14 @@
 
 :root {
   --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.129 0.042 264.695);
+  --background: oklch(0.98 0.012 30);
+  --foreground: oklch(0.2 0.03 20);
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.129 0.042 264.695);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.129 0.042 264.695);
-  --primary: oklch(0.208 0.042 265.755);
-  --primary-foreground: oklch(0.984 0.003 247.858);
+  --primary: oklch(0.64 0.22 18);
+  --primary-foreground: oklch(0.99 0 0);
   --secondary: oklch(0.968 0.007 247.896);
   --secondary-foreground: oklch(0.208 0.042 265.755);
   --muted: oklch(0.968 0.007 247.896);
@@ -154,3 +154,16 @@
     color: var(--color-foreground);
   }
 }
+
+:root {
+  --like: oklch(0.7 0.17 150);
+  --nope: oklch(0.62 0.22 25);
+  --gradient-brand: linear-gradient(135deg, oklch(0.68 0.22 10), oklch(0.75 0.17 55));
+}
+@theme inline {
+  --color-like: var(--like);
+  --color-nope: var(--nope);
+  --font-display: "Fraunces", serif;
+  --font-sans: "Inter", sans-serif;
+}
+@utility bg-brand { background-image: var(--gradient-brand); }
