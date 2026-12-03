@@ -28,3 +28,8 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## VenusApp decisions
+- Phone and exact location live in `private_info` (owner-only RLS); `profiles` holds only fields every signed-in user may see. Why: other users must never read contact or GPS data.
+- Profile photos are in the private `avatars` bucket, shown via signed URLs. Why: workspace blocks public buckets.
+- A match is two `likes` rows with is_like=true in both directions; data access is client-side through RLS (src/lib/venus.ts). Why: simplest model with no server code.
