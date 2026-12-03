@@ -14,6 +14,25 @@ export type Database = {
   }
   public: {
     Tables: {
+      blocks: {
+        Row: {
+          blocked: string
+          blocker: string
+          created_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          blocked: string
+          blocker: string
+          created_at?: string
+        }
+        Update: {
+          blocked?: string
+          blocker?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
       likes: {
         Row: {
           created_at: string
@@ -45,6 +64,46 @@ export type Database = {
           {
             foreignKeyName: "likes_liker_fkey"
             columns: ["liker"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      messages: {
+        Row: {
+          body: string
+          created_at: string
+          id: string
+          recipient: string
+          sender: string
+        }
+        ComputedFields: never
+        Insert: {
+          body: string
+          created_at?: string
+          id?: string
+          recipient: string
+          sender: string
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          id?: string
+          recipient?: string
+          sender?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "messages_recipient_fkey"
+            columns: ["recipient"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "messages_sender_fkey"
+            columns: ["sender"]
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
@@ -89,10 +148,12 @@ export type Database = {
           has_children: boolean | null
           id: string
           interested_in: string | null
+          interests: string[]
           looking_for: string | null
           marital_status: string | null
           name: string
           photo_path: string
+          photos: string[]
         }
         ComputedFields: never
         Insert: {
@@ -104,10 +165,12 @@ export type Database = {
           has_children?: boolean | null
           id: string
           interested_in?: string | null
+          interests?: string[]
           looking_for?: string | null
           marital_status?: string | null
           name: string
           photo_path: string
+          photos?: string[]
         }
         Update: {
           age?: number
@@ -118,10 +181,40 @@ export type Database = {
           has_children?: boolean | null
           id?: string
           interested_in?: string | null
+          interests?: string[]
           looking_for?: string | null
           marital_status?: string | null
           name?: string
           photo_path?: string
+          photos?: string[]
+        }
+        Relationships: []
+      }
+      reports: {
+        Row: {
+          created_at: string
+          details: string
+          id: string
+          reason: string
+          reported: string
+          reporter: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          details?: string
+          id?: string
+          reason: string
+          reported: string
+          reporter: string
+        }
+        Update: {
+          created_at?: string
+          details?: string
+          id?: string
+          reason?: string
+          reported?: string
+          reporter?: string
         }
         Relationships: []
       }
@@ -131,6 +224,32 @@ export type Database = {
     }
     Functions: {
       can_view_profile: { Args: { _target: string }; Returns: boolean }
+      get_candidates: {
+        Args: {
+          _interests: string[]
+          _max_age: number
+          _max_km: number
+          _min_age: number
+        }
+        Returns: {
+          age: number
+          bio: string
+          children_count: number
+          distance_km: number
+          gender: string
+          has_children: boolean
+          id: string
+          interested_in: string
+          interests: string[]
+          looking_for: string
+          marital_status: string
+          name: string
+          photo_path: string
+          photos: string[]
+        }[]
+      }
+      is_blocked_between: { Args: { _a: string; _b: string }; Returns: boolean }
+      is_match: { Args: { _a: string; _b: string }; Returns: boolean }
     }
     Enums: {
       [_ in never]: never
