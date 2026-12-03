@@ -32,4 +32,5 @@ use the editor.
 ## VenusApp decisions
 - Phone and exact location live in `private_info` (owner-only RLS); `profiles` holds only fields every signed-in user may see. Why: other users must never read contact or GPS data.
 - Profile photos are in the private `avatars` bucket, shown via signed URLs. Why: workspace blocks public buckets.
+- Profile and avatar reads go through public.can_view_profile (self, mutually compatible gender preference, or a likes row between them). Why: users must not browse every profile or photo.
 - A match is two `likes` rows with is_like=true in both directions; data access is client-side through RLS (src/lib/venus.ts). Why: simplest model with no server code.

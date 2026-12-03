@@ -130,7 +130,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      can_view_profile: { Args: { _target: string }; Returns: boolean }
     }
     Enums: {
       [_ in never]: never
