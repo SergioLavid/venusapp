@@ -33,6 +33,7 @@ function AuthPage() {
   const [error, setError] = useState("");
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [adult, setAdult] = useState(false);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -41,7 +42,7 @@ function AuthPage() {
     if (!parsed.success) return setError(parsed.error.issues[0]?.message ?? "Datos no válidos");
     setBusy(true);
     if (mode === "up") {
-      const { error } = await supabase.auth.signUp({ ...parsed.data, options: { emailRedirectTo: `${window.location.origin}/app` } });
+      const { error } = await supabase.auth.signUp({ ...parsed.data, options: { emailRedirectTo: `${window.location.origin}/app`, data: { adult_confirmed_at: new Date().toISOString() } } });
       if (error) setError(error.message);
       else setSent(true);
     } else {
@@ -60,6 +61,12 @@ function AuthPage() {
           <div className="mt-6 text-center">
             <p className="font-semibold">Revisa tu correo</p>
             <p className="mt-2 text-sm text-muted-foreground">Te enviamos un enlace a {email}. Ábrelo para verificar tu cuenta y continuar con tu perfil.</p>
+          </div>
+        ) : mode === "up" && !adult ? (
+          <div className="mt-6 space-y-4 text-center">
+            <p className="text-sm text-muted-foreground">VenusApp es solo para personas mayores de edad.</p>
+            <Button type="button" onClick={() => setAdult(true)} className="w-full rounded-full bg-brand">Soy mayor de 18 años</Button>
+            <button type="button" onClick={() => setMode("in")} className="w-full text-sm text-primary">¿Ya tienes cuenta? Inicia sesión</button>
           </div>
         ) : (
           <form noValidate onSubmit={submit} className="mt-6 space-y-4">

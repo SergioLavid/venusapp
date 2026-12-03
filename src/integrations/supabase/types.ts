@@ -83,8 +83,14 @@ export type Database = {
         Row: {
           age: number
           bio: string
+          children_count: number
           created_at: string
+          gender: string | null
+          has_children: boolean | null
           id: string
+          interested_in: string | null
+          looking_for: string | null
+          marital_status: string | null
           name: string
           photo_path: string
         }
@@ -92,16 +98,28 @@ export type Database = {
         Insert: {
           age: number
           bio?: string
+          children_count?: number
           created_at?: string
+          gender?: string | null
+          has_children?: boolean | null
           id: string
+          interested_in?: string | null
+          looking_for?: string | null
+          marital_status?: string | null
           name: string
           photo_path: string
         }
         Update: {
           age?: number
           bio?: string
+          children_count?: number
           created_at?: string
+          gender?: string | null
+          has_children?: boolean | null
           id?: string
+          interested_in?: string | null
+          looking_for?: string | null
+          marital_status?: string | null
           name?: string
           photo_path?: string
         }
