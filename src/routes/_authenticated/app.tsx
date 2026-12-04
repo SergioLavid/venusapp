@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
-import { decide, getCandidates, getMatches, getMyProfile, LOOKING, MARITAL, type Profile } from "@/lib/venus";
+import { DEFAULT_FILTERS, decide, getCandidates, getMatches, getMyProfile, LOOKING, MARITAL, type Profile } from "@/lib/venus";
 
 export const Route = createFileRoute("/_authenticated/app")({
   head: () => ({
@@ -167,7 +167,7 @@ function Swipe({ userId, me }: { userId: string; me: { gender: string; intereste
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [tab, setTab] = useState<"swipe" | "matches">("swipe");
-  const candidates = useQuery({ queryKey: ["candidates", userId, me.gender, me.interested_in], queryFn: () => getCandidates(userId, me) });
+  const candidates = useQuery({ queryKey: ["candidates", userId, me.gender, me.interested_in], queryFn: () => getCandidates(me, DEFAULT_FILTERS) });
   const matches = useQuery({ queryKey: ["matches", userId], queryFn: () => getMatches(userId) });
   const [index, setIndex] = useState(0);
   const [newMatch, setNewMatch] = useState<Profile | null>(null);
@@ -219,7 +219,7 @@ function Swipe({ userId, me }: { userId: string; me: { gender: string; intereste
                 onPointerMove={(e) => { if (start.current !== null) setDx(e.clientX - start.current); }}
                 onPointerUp={() => { start.current = null; if (dx > 110) void choose(true); else if (dx < -110) void choose(false); else setDx(0); }}
               >
-                <img src={current.photoUrl} alt={current.name} draggable={false} fetchPriority="high" className="h-full w-full object-cover" />
+                <img src={current.photoUrls[0]} alt={current.name} draggable={false} fetchPriority="high" className="h-full w-full object-cover" />
                 {dx > 40 && <span className="absolute left-5 top-6 -rotate-12 rounded-lg border-4 border-like px-3 py-1 text-2xl font-extrabold text-like">LIKE</span>}
                 {dx < -40 && <span className="absolute right-5 top-6 rotate-12 rounded-lg border-4 border-nope px-3 py-1 text-2xl font-extrabold text-nope">NOPE</span>}
                 <div className="absolute inset-x-0 bottom-0 bg-linear-to-t from-foreground/90 to-transparent p-5 pt-20 text-background">
@@ -252,7 +252,7 @@ function Swipe({ userId, me }: { userId: string; me: { gender: string; intereste
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
           {matches.data?.map((m) => (
             <li key={m.id} className="overflow-hidden rounded-2xl bg-card shadow-sm">
-              <img src={m.photoUrl} alt={m.name} loading="lazy" className="aspect-square w-full object-cover" />
+              <img src={m.photoUrls[0]} alt={m.name} loading="lazy" className="aspect-square w-full object-cover" />
               <p className="p-2 font-semibold">{m.name}, {m.age}</p>
             </li>
           ))}
@@ -263,7 +263,7 @@ function Swipe({ userId, me }: { userId: string; me: { gender: string; intereste
         <div className="fixed inset-0 z-10 grid place-items-center bg-foreground/80 p-6 text-center text-background">
           <div>
             <p className="bg-brand bg-clip-text font-display text-5xl font-extrabold text-transparent">¡Es un match!</p>
-            <img src={newMatch.photoUrl} alt={newMatch.name} className="mx-auto mt-6 size-36 rounded-full border-4 border-primary object-cover" />
+            <img src={newMatch.photoUrls[0]} alt={newMatch.name} className="mx-auto mt-6 size-36 rounded-full border-4 border-primary object-cover" />
             <p className="mt-4">A {newMatch.name} también le gustas.</p>
             <button onClick={() => setNewMatch(null)} className="mt-6 rounded-full bg-brand px-6 py-2 font-semibold text-primary-foreground">Seguir deslizando</button>
           </div>
