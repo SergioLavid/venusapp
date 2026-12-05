@@ -36,7 +36,7 @@ triggers en auth.*: ninguno
 
 ### Edad y registro [Confirmado / Pendiente]
 - Solo existe `profiles.age int CHECK 18–99`, que el usuario puede editar libremente con la política UPDATE own, más un botón "Soy mayor de 18 años" en el cliente. No hay fecha de nacimiento.
-- El alta se hace desde el cliente directamente contra el servicio de cuentas. Falta confirmar la llamada exacta en `src/routes/auth.tsx` [Pendiente].
+- El alta llama a `supabase.auth.signUp` desde el cliente (`src/routes/auth.tsx:45`) y guarda `adult_confirmed_at` en los metadatos que el usuario puede editar. Ese dato no sirve como prueba de edad [Confirmado].
 - No existe ninguna restricción después de borrar una cuenta.
 
 ### Conflicto de proceso [Confirmado]
@@ -76,7 +76,7 @@ C1+C2 (un cambio pequeño y revisable) → probar/revisar → C3 → probar/revi
 
 ## C2 — Funciones de relación (en el mismo cambio que C1)
 - Crear un esquema `private` sin USAGE para `anon` ni `authenticated`, con `private.is_match(a,b)` y `private.is_blocked_between(a,b)` como SECURITY DEFINER, solo para las políticas.
-  - Pendiente: verificar que las políticas RLS puedan llamar funciones de un esquema sin USAGE para el rol que consulta. Si no se puede, la alternativa es mantenerlas en public con la condición interna `auth.uid() IN (_a,_b)` y revocar EXECUTE de RPC... [Pendiente: comprobar en una base de prueba qué combinación funciona; las políticas se evalúan con el rol del usuario y necesitan EXECUTE].
+  - Pendiente: verificar que las políticas RLS puedan llamar funciones de un esquema sin USAGE para el rol que consulta. Las políticas se evalúan con el rol del usuario, que necesita USAGE y EXECUTE. Si eso vuelve a exponerlas como RPC, la alternativa es usar funciones de un solo argumento (`i_am_matched_with(other)`, `blocked_with_me(other)`) que usan auth.uid() internamente y no permiten consultar a terceros [Pendiente: probarlo en la base de prueba antes de elegir].
 - Recrear las políticas `Read own conversations` y `Send to matches` apuntando a las funciones internas. Comprobar el bloqueo en ambas direcciones (ya lo hace `is_blocked_between`).
 - Revocar EXECUTE de `public.is_match` y `public.is_blocked_between` para `authenticated` y marcarlas como DEPRECATED. No se borran.
 - No hay usos en el cliente [Confirmado], así que no hay cambios de interfaz.
