@@ -51,23 +51,33 @@ C1+C2 (un cambio pequeño y revisable) → probar/revisar → C3 → probar/revi
 
 ## C1 — Autorización de perfiles y fotos
 
-**Matriz de autorización propuesta** (el bloqueo se evalúa primero y siempre deniega):
+**Regla de producto definitiva (decidida)** [Decisión resuelta]:
+- Nunca se revela ni se puede deducir quién dio Like antes de un Match mutuo.
+- Un Like recibido no da acceso al perfil, a las fotos, a la identidad ni a una lista de quién dio Like, aunque la compatibilidad supere el 80 %.
+- Solo se sugiere a alguien cuando la compatibilidad recíproca calculada es **estrictamente mayor que 80 %** (80 % exacto no cuenta). La sugerencia no puede revelar ni dejar deducir que esa persona dio Like: ni el orden, ni una etiqueta, ni la frecuencia, ni el momento pueden depender de los likes recibidos.
+- El Match solo existe cuando hay dos Likes positivos. Solo entonces la identidad aparece en Matches y se habilita el chat.
+- La compatibilidad no depende del Like: una compatibilidad alta no es un Match.
+- Un "No me gusta" nunca da acceso. Un bloqueo en cualquier dirección siempre deniega el acceso y excluye de las sugerencias.
 
-| Caso | Perfil | Fotos | Nota |
-|---|---|---|---|
-| Perfil propio | Sí | Sí | |
-| Bloqueo en cualquier dirección | No | No | Tiene prioridad sobre todo lo demás |
-| Compatibilidad recíproca (gender/interested_in) | Sí | Sí | Regla actual, se mantiene |
-| Yo di like positivo al otro | Sí | Sí | Para seguir viendo a quien me interesa aunque cambie su preferencia [Decisión] |
-| El otro me dio like positivo y no somos compatibles | **No (recomendado)** | **No** | Mínimo privilegio. Hoy no hay pantalla de "te dieron like" [Decisión] |
-| Match mutuo (dos likes positivos) | Sí | Sí | Lo necesitan el chat y la pestaña Matches |
-| Cualquier like negativo (`is_like=false`) | Nunca concede | Nunca concede | Ni los históricos |
-| Sin sesión (auth.uid() nulo) | No | No | |
+**Matriz de autorización** (el bloqueo se evalúa primero y siempre deniega):
+
+| Caso | Perfil | Fotos | Sugerencia | Nota |
+|---|---|---|---|---|
+| Perfil propio | Sí | Sí | — | |
+| Bloqueo en cualquier dirección | No | No | No | Tiene prioridad sobre todo lo demás |
+| Compatibilidad recíproca por género/preferencia | Sí (tarjeta de candidato) | Sí | Según la regla de >80 % si se aplica | Regla actual de compatibilidad; no depende de likes |
+| Yo di Like positivo al otro | Sí | Sí | — | Para que pueda seguir viendo a quien elegí [Pendiente de confirmar: o bien solo mientras siga siendo compatible] |
+| El otro me dio Like y no hay Match | **No** (por el Like) | **No** | No puede influir | Resuelto: NO. Si es compatible, se ve como cualquier candidato, sin señal del Like |
+| Match mutuo (2 Likes positivos) | Sí | Sí | — | Identidad en Matches y chat habilitado |
+| Cualquier Like negativo (`is_like=false`) | Nunca concede | Nunca concede | — | Tampoco los históricos |
+| Sin sesión | No | No | No | |
+
+**Riesgo de inferencia** [Confirmado en el código actual]: `get_candidates` excluye a quien yo ya valoré y ordena por distancia, sin mirar los likes recibidos, así que no hay una señal directa. Hay que mantenerlo así, y la sugerencia >80 % (fuera de esta etapa) tiene que respetarlo. La sección de Matches solo muestra Likes mutuos [Confirmado en `getMatches`].
 
 **Diseño:**
 - Mantener la firma `can_view_profile(text)`, porque la política de storage pasa texto. Por dentro, validar con regex de UUID antes de castear (`_target ~* '^[0-9a-f]{8}-...$'`); si no cumple, devolver false. Así se evita el error de cast y una ruta de lectura insegura.
 - Comparar `uuid = uuid` (no `col::text = _target`) para usar las PK e índices `likes(liker,liked)` y `likes_liked_idx`, y `blocks(blocker,blocked)` y `blocks_blocked_idx`.
-- Rama de likes: `EXISTS(likes WHERE liker=auth.uid() AND liked=t AND is_like)` más la rama de match mutuo. Sin rama "me dio like" si se acepta la recomendación.
+- Rama de likes: `EXISTS(likes WHERE liker=auth.uid() AND liked=t AND is_like)` más la rama de match mutuo. **Sin rama "me dio Like"** (decidido).
 - Mantener `REVOKE ... FROM public, anon` / `GRANT ... TO authenticated, service_role`.
 
 **Efecto en usuarios existentes:** quien hoy ve un perfil solo por un "pasar" deja de verlo. Esto es lo buscado. Antes de aplicar, mide el impacto con una consulta de solo lectura: cuántos pares dependen solo de likes negativos [Pendiente].
@@ -139,7 +149,12 @@ Se hacen solo con 2 o 3 cuentas de prueba (A, B, C) con correos de prueba y dato
   - A, compatible con B, ve a B y sus fotos.
   - A pasa a C (incompatible) y no ve a C ni sus fotos.
   - A da like a C y ve a C.
-  - C, con like recibido de A y sin compatibilidad, no ve a A.
+  - C recibió un Like de A, no son compatibles y no hay Match: C no ve a A ni sus fotos.
+  - C recibió un Like de A, es compatible y no hay Match: C ve a A solo como candidato normal. Su lugar y sus datos son idénticos a los que tendría sin ese Like (se compara con y sin la fila de likes).
+  - No existe ninguna consulta ni RPC que devuelva quién me dio Like antes del Match.
+  - Hay Match A↔B: ambos se ven en Matches y pueden chatear. Con un solo Like, el chat se rechaza.
+  - Bloqueo en cualquier dirección: no hay perfil, ni fotos, ni sugerencia.
+  - Regla >80 % (cuando se implemente): con 80 % exacto no se sugiere y con 80,01 % sí, sin cambiar por los Likes recibidos. Va como test Vitest de la función de umbral.
   - Bloqueo A→B o B→A: ninguno ve al otro.
   - `anon` recibe un error de permiso.
   - `_target` con un valor que no es UUID devuelve false sin error.
@@ -176,7 +191,8 @@ Se hacen solo con 2 o 3 cuentas de prueba (A, B, C) con correos de prueba y dato
 - **C5:** 1 migración (`deletion_cooldowns`), secreto nuevo, función de servidor de alta, `src/routes/auth.tsx`, tarea de limpieza diaria.
 
 ## Decisiones de producto pendientes
-1. ¿El like recibido da acceso? (se recomienda que no)
+0. ~~¿El Like recibido da acceso?~~ Resuelto: **NO** (ver regla definitiva en C1).
+1. ¿Un Like que di sigue dando acceso si la otra persona deja de ser compatible?
 2. Qué hacer con los mensajes del usuario borrado en conversaciones ajenas.
 3. Retención de denuncias y bloqueos.
 4. Corrección de la fecha de nacimiento dentro de las 48 h y regla del 29 de febrero.
