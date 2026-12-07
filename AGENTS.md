@@ -34,3 +34,10 @@ use the editor.
 - Profile photos are in the private `avatars` bucket, shown via signed URLs. Why: workspace blocks public buckets.
 - Profile and avatar reads go through public.can_view_profile (self, mutually compatible gender preference, or a likes row between them). Why: users must not browse every profile or photo.
 - A match is two `likes` rows with is_like=true in both directions; data access is client-side through RLS (src/lib/venus.ts). Why: simplest model with no server code.
+
+## Database migrations (clarifies the Lovable-managed "Database" rule above)
+- Never create, edit, rename or delete files under `drizzle/` or `supabase/migrations/` by hand, and never edit the migration journal by hand. Why: Lovable owns migration history.
+- Schema changes are requested from the Lovable agent and generated/applied only with Lovable's official migration tool. Why: it keeps journal and database in sync.
+- Before applying any migration, present its purpose, planned SQL/changes, affected objects and data, risks, tests, backup and rollback plan. Why: changes hit preview and published app at once.
+- Apply no migration or database change without the Director General's explicit approval for that specific change. Why: owner-controlled change management.
+- Never edit an applied migration; revert with a new migration. Why: applied history must stay reproducible.

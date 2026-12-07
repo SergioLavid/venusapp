@@ -42,6 +42,29 @@ triggers en auth.*: ninguno
 ### Conflicto de proceso [Confirmado]
 `AGENTS.md` (línea 18) dice "Do not add or edit `supabase/migrations/` or `drizzle/`". La herramienta de migraciones de Lovable escribe en `drizzle/migrations`. Ver "Requisito previo a C1/C2".
 
+## Decisiones de producto aprobadas (pendientes de implementación)
+Esta tarea es solo documentación: no se implementa ninguna funcionalidad. El orden y el alcance de C1 a C5 no cambian.
+
+- **Deshacer Match:** el Match desaparece para las dos personas. El chat se cierra, el historial deja de estar disponible para ambas y no se pueden enviar mensajes nuevos. Es distinto de bloquear. Afecta a C1 (deja de haber acceso por Match) y a C2: la política de lectura de messages debe exigir un Match vigente, y queda resuelta la decisión pendiente 1.
+- **Bloqueo entre dos cuentas:** es permanente entre esas dos cuentas.
+  - Ambos perfiles desaparecen de las opciones, búsquedas, filtros y recomendaciones del otro.
+  - No hay Likes, Match ni chat entre ellas.
+  - No reaparecen aunque cambien los filtros, la ubicación o las preferencias.
+  - Solo podrían volver a encontrarse si una de las dos personas crea una cuenta nueva.
+  - El "No me gusta" es distinto y puede tener segunda oportunidad.
+  - Afecta a C1, C2 y `get_candidates`. Pendiente: impedir también la inserción de likes entre cuentas bloqueadas.
+- **Seguridad:**
+  - Mínimo privilegio, con las consultas protegidas en el servidor o en la base de datos.
+  - No se permiten consultas arbitrarias sobre relaciones entre terceros.
+  - Las políticas RLS se mantienen y se prueban.
+  - No se da por resuelto el problema con un esquema privado sin verificar USAGE, EXECUTE y la exposición de la API de datos.
+- **Multidioma:**
+  - La interfaz estará en español, inglés, portugués, francés y alemán.
+  - Al principio se detecta el idioma del dispositivo o del navegador, y luego se puede elegir a mano.
+  - La preferencia se guarda y se traduce toda la interfaz.
+  - Los textos que escriben los usuarios (perfiles y conversaciones) se quedan en su idioma original, sin traducción automática en esta etapa.
+  - Es un requisito aprobado y no implementado, y queda fuera de C1 a C5.
+
 ## Orden de trabajo
 ```text
 C1+C2 (un cambio pequeño y revisable) → probar/revisar → C3 → probar/revisar → C4 → probar/revisar → C5
@@ -237,7 +260,7 @@ Se hacen solo con 2 o 3 cuentas de prueba (A, B, C) con correos de prueba y dato
 
 ## Decisiones de producto pendientes
 0. ~~¿Un Like individual (enviado o recibido) da acceso?~~ Resuelto: **NO**.
-1. ¿Leer el historial de chat exige un Match vigente? (se recomienda que sí)
+1. ~~¿Leer el historial exige un Match vigente?~~ Resuelto: **SÍ** (al deshacer el Match se cierra el historial para ambas personas).
 1b. Aceptar el riesgo de que `blocked_with_me` por RPC revele un bloqueo hacia mí.
 2. Qué hacer con los mensajes del usuario borrado en conversaciones ajenas.
 3. Retención de denuncias y bloqueos.

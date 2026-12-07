@@ -5,3 +5,4 @@
 - [ ] Panel de filtros
 - [ ] Botones bloquear, denunciar, eliminar cuenta
 - [ ] Editar perfil
+- [ ] Multidioma (es, en, pt, fr, de): aprobado, pendiente de implementar tras C1-C5
