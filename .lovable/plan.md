@@ -1,4 +1,4 @@
-# VenusApp — Etapa 1: auditoría de seguridad y plan de correcciones (rev. 2)
+# VenusApp — Etapa 1: auditoría de seguridad y plan de correcciones (rev. 3)
 
 Este documento es solo un plan. No se cambió código, datos, permisos ni configuración. Etiquetas: **[Confirmado]** = leído en el repositorio o consultado en la base en modo lectura; **[Pendiente]** = falta verificarlo; **[Decisión]** = tiene que decidirlo el producto o un asesor legal.
 
@@ -40,7 +40,7 @@ triggers en auth.*: ninguno
 - No existe ninguna restricción después de borrar una cuenta.
 
 ### Conflicto de proceso [Confirmado]
-`AGENTS.md` (línea 18) dice "Do not add or edit `supabase/migrations/` or `drizzle/`". La herramienta de migraciones de Lovable escribe en `drizzle/migrations`. Antes de C1 hay que acordar contigo el mecanismo y actualizar esa regla, o confirmar que se refiere solo a editar a mano [Decisión].
+`AGENTS.md` (línea 18) dice "Do not add or edit `supabase/migrations/` or `drizzle/`". La herramienta de migraciones de Lovable escribe en `drizzle/migrations`. Ver "Requisito previo a C1/C2".
 
 ## Orden de trabajo
 ```text
@@ -49,47 +49,89 @@ C1+C2 (un cambio pequeño y revisable) → probar/revisar → C3 → probar/revi
 
 ---
 
-## C1 — Autorización de perfiles y fotos
+## Requisito previo a C1/C2 — mecanismo de migraciones [Decisión]
+- Conflicto [Confirmado]: `AGENTS.md` (línea 18) prohíbe editar `drizzle/` y `supabase/migrations/`.
+- Mecanismo que soporta Lovable en este proyecto [Confirmado en las instrucciones de la plataforma]: la herramienta de migraciones de Lovable genera y aplica cada migración. Escribe ella misma el archivo en `drizzle/migrations` y actualiza su journal. Nadie edita esos archivos a mano.
+- Propuesta: reformular la regla de AGENTS.md como "no editar `drizzle/` ni `supabase/migrations/` a mano; los cambios de esquema se hacen solo con la herramienta de migraciones". Hace falta tu aprobación. Es un cambio de documentación y se hará en build mode, antes de la migración de C1/C2.
+- Verificación antes de aplicar: copia de solo lectura de las definiciones actuales de las 4 funciones y de las 4 políticas afectadas (`pg_get_functiondef`, `pg_policies`).
+- Verificación después: consultar las definiciones nuevas, los grants (`has_function_privilege`) y ejecutar las pruebas RLS de abajo.
+- Reversión: una migración nueva que restaure las definiciones guardadas. Nunca se borra ni se edita una migración ya aplicada.
 
-**Regla de producto definitiva (decidida)** [Decisión resuelta]:
-- Nunca se revela ni se puede deducir quién dio Like antes de un Match mutuo.
-- Un Like recibido no da acceso al perfil, a las fotos, a la identidad ni a una lista de quién dio Like, aunque la compatibilidad supere el 80 %.
-- Solo se sugiere a alguien cuando la compatibilidad recíproca calculada es **estrictamente mayor que 80 %** (80 % exacto no cuenta). La sugerencia no puede revelar ni dejar deducir que esa persona dio Like: ni el orden, ni una etiqueta, ni la frecuencia, ni el momento pueden depender de los likes recibidos.
-- El Match solo existe cuando hay dos Likes positivos. Solo entonces la identidad aparece en Matches y se habilita el chat.
-- La compatibilidad no depende del Like: una compatibilidad alta no es un Match.
-- Un "No me gusta" nunca da acceso. Un bloqueo en cualquier dirección siempre deniega el acceso y excluye de las sugerencias.
+## C1 — Autorización de perfiles y fotos (recomendación; nada implementado)
 
-**Matriz de autorización** (el bloqueo se evalúa primero y siempre deniega):
+**Reglas de producto definitivas** [Decisión resuelta]:
+1. No se puede saber quién dio Like antes de un Match mutuo.
+2. La compatibilidad recíproca se calcula sin mirar los Likes. Solo se recomienda con un valor **estrictamente mayor que 80 %** (80 % exacto no alcanza). Las sugerencias, su orden, etiquetas, frecuencia y momento no pueden depender de los Likes recibidos ni permitir deducirlos.
+3. Un Like individual, enviado o recibido, **no** da acceso al perfil ni a las fotos, ni revela la identidad.
+4. El Match existe solo con dos Likes positivos mutuos. Habilita la identidad en Matches y el chat.
+5. Un "No me gusta" nunca da acceso. Un bloqueo en cualquier dirección deniega el perfil y las fotos y excluye de las sugerencias.
+6. La compatibilidad por sí sola permite ver perfiles y fotos como candidato normal, sin ninguna señal de Like.
+
+**Lógica recomendada para `can_view_profile(target)`:**
+```text
+target = yo                                   → true
+target no es UUID válido / sin sesión          → false
+bloqueo en cualquier dirección                 → false
+compatibilidad recíproca  O  Match mutuo        → true
+cualquier otro caso (incluye Like individual)  → false
+```
+- Se elimina por completo la rama que hoy da acceso por cualquier fila de `likes`, también la del Like que yo envié.
+- Un Match existente mantiene el acceso mientras siga vigente, es decir, hasta que se deshaga o haya bloqueo. Esto es una recomendación coherente con el producto. Hoy no existe la acción de "deshacer Match": un Match se rompe solo si una de las dos personas cambia su Like a negativo [Pendiente: confirmar que `decide` sigue permitiéndolo].
+
+**Matriz de autorización** (el bloqueo se evalúa primero):
 
 | Caso | Perfil | Fotos | Sugerencia | Nota |
 |---|---|---|---|---|
 | Perfil propio | Sí | Sí | — | |
-| Bloqueo en cualquier dirección | No | No | No | Tiene prioridad sobre todo lo demás |
-| Compatibilidad recíproca por género/preferencia | Sí (tarjeta de candidato) | Sí | Según la regla de >80 % si se aplica | Regla actual de compatibilidad; no depende de likes |
-| Yo di Like positivo al otro | Sí | Sí | — | Para que pueda seguir viendo a quien elegí [Pendiente de confirmar: o bien solo mientras siga siendo compatible] |
-| El otro me dio Like y no hay Match | **No** (por el Like) | **No** | No puede influir | Resuelto: NO. Si es compatible, se ve como cualquier candidato, sin señal del Like |
-| Match mutuo (2 Likes positivos) | Sí | Sí | — | Identidad en Matches y chat habilitado |
-| Cualquier Like negativo (`is_like=false`) | Nunca concede | Nunca concede | — | Tampoco los históricos |
+| Bloqueo en cualquier dirección | No | No | No | Tiene prioridad sobre todo |
+| Compatibilidad recíproca (sin Likes) | Sí, como candidato | Sí | Solo si >80 % (fuera de esta etapa) | Sin señal de Like |
+| Yo di Like positivo al otro | **No por el Like** | **No por el Like** | — | Solo lo veo si es candidato compatible o hay Match |
+| El otro me dio Like, sin Match | **No por el Like** | **No por el Like** | No puede influir | Si es compatible, lo veo como cualquier candidato |
+| Match mutuo vigente | Sí | Sí | — | Identidad en Matches y chat |
+| Like negativo, en cualquier dirección | Nunca concede | Nunca concede | — | Tampoco los históricos |
 | Sin sesión | No | No | No | |
 
-**Riesgo de inferencia** [Confirmado en el código actual]: `get_candidates` excluye a quien yo ya valoré y ordena por distancia, sin mirar los likes recibidos, así que no hay una señal directa. Hay que mantenerlo así, y la sugerencia >80 % (fuera de esta etapa) tiene que respetarlo. La sección de Matches solo muestra Likes mutuos [Confirmado en `getMatches`].
+**Diseño técnico:**
+- Mantener la firma `can_view_profile(text)`, porque la política de storage pasa `(storage.foldername(name))[1]`, que es texto. Validar con regex de UUID antes de convertir; si no cumple, devolver false sin error.
+- Comparar `uuid = uuid` para usar las PK e índices de `likes` y `blocks`. Match mutuo: dos `EXISTS` sobre la PK `(liker, liked)` con `is_like`.
+- Mantener `REVOKE ... FROM public, anon` y `GRANT EXECUTE ... TO authenticated, service_role`. Esta función sí se queda accesible por RPC: con un solo argumento, solo responde "¿puedo ver yo a X?", y la respuesta coincide con lo que ya muestran las políticas.
+  - Riesgo: llamarla por RPC deja saber si existe un bloqueo hacia mí, pero lo mismo se deduce al ver que el perfil desaparece. Revocar el EXECUTE directo no es posible, porque las políticas la necesitan [Pendiente: confirmarlo en la prueba].
+- `get_candidates`: sigue excluyendo a quien yo ya valoré, sin usar los Likes recibidos. Verificar que la exclusión no filtra por `liked = me` [Confirmado: solo `l.liker = me.id`].
 
-**Diseño:**
-- Mantener la firma `can_view_profile(text)`, porque la política de storage pasa texto. Por dentro, validar con regex de UUID antes de castear (`_target ~* '^[0-9a-f]{8}-...$'`); si no cumple, devolver false. Así se evita el error de cast y una ruta de lectura insegura.
-- Comparar `uuid = uuid` (no `col::text = _target`) para usar las PK e índices `likes(liker,liked)` y `likes_liked_idx`, y `blocks(blocker,blocked)` y `blocks_blocked_idx`.
-- Rama de likes: `EXISTS(likes WHERE liker=auth.uid() AND liked=t AND is_like)` más la rama de match mutuo. **Sin rama "me dio Like"** (decidido).
-- Mantener `REVOKE ... FROM public, anon` / `GRANT ... TO authenticated, service_role`.
+**Efecto en usuarios existentes:** quien hoy ve un perfil solo por un Like (positivo o negativo) y sin compatibilidad ni Match pierde ese acceso. Esto es lo buscado.
+- Pendiente: medir antes de aplicar, con una consulta de solo lectura, cuántos pares pierden acceso y cuántos Matches siguen intactos (deberían ser todos).
+- Consumidores [Confirmado]: política SELECT de `profiles`, política de storage de `avatars`, `get_candidates`. En la interfaz, `getMyProfile`, `getMatches`, `getCandidates` y `withPhotos` en `src/lib/venus.ts`. Ninguno necesita acceso por un Like individual: `getMatches` solo usa Likes mutuos.
 
-**Efecto en usuarios existentes:** quien hoy ve un perfil solo por un "pasar" deja de verlo. Esto es lo buscado. Antes de aplicar, mide el impacto con una consulta de solo lectura: cuántos pares dependen solo de likes negativos [Pendiente].
+## C2 — Funciones de relación entre usuarios (mismo cambio que C1)
 
-**Archivos:** migración nueva `drizzle/migrations/000N_fix_can_view_profile.sql` (vía herramienta). Ninguno de interfaz. Revisar `getMatches` en `venus.ts`, que seguirá funcionando porque los matches son likes positivos.
+**Problema** [Confirmado]: `public.is_match(uuid,uuid)` y `public.is_blocked_between(uuid,uuid)` son SECURITY DEFINER, se pueden ejecutar con `authenticated` y aceptan dos UUID cualesquiera. Así, cualquier usuario puede consultar relaciones entre terceros.
 
-## C2 — Funciones de relación (en el mismo cambio que C1)
-- Crear un esquema `private` sin USAGE para `anon` ni `authenticated`, con `private.is_match(a,b)` y `private.is_blocked_between(a,b)` como SECURITY DEFINER, solo para las políticas.
-  - Pendiente: verificar que las políticas RLS puedan llamar funciones de un esquema sin USAGE para el rol que consulta. Las políticas se evalúan con el rol del usuario, que necesita USAGE y EXECUTE. Si eso vuelve a exponerlas como RPC, la alternativa es usar funciones de un solo argumento (`i_am_matched_with(other)`, `blocked_with_me(other)`) que usan auth.uid() internamente y no permiten consultar a terceros [Pendiente: probarlo en la base de prueba antes de elegir].
-- Recrear las políticas `Read own conversations` y `Send to matches` apuntando a las funciones internas. Comprobar el bloqueo en ambas direcciones (ya lo hace `is_blocked_between`).
-- Revocar EXECUTE de `public.is_match` y `public.is_blocked_between` para `authenticated` y marcarlas como DEPRECATED. No se borran.
-- No hay usos en el cliente [Confirmado], así que no hay cambios de interfaz.
+**Respuesta técnica sobre permisos** (comportamiento de PostgreSQL; [Pendiente: confirmarlo con una prueba de solo lectura/ROLLBACK]):
+- Las expresiones de una política RLS se evalúan con el rol del usuario que consulta. Para llamar a una función desde una política, ese rol necesita **USAGE en el esquema** y **EXECUTE en la función**.
+- Por tanto, mover las funciones a un esquema `private` sin USAGE **rompe** las políticas. Y darles USAGE las expone por RPC solo si el esquema está publicado en la API de datos [Pendiente: confirmar qué esquemas expone la API en este proyecto].
+- Las subconsultas en línea en la política no sirven para los bloqueos: se ejecutan con RLS y no pueden ver las filas de bloqueo que creó la otra persona.
+
+**Solución recomendada:** helpers de un solo argumento que sacan al usuario actual de `auth.uid()`:
+- `public.i_am_matched_with(other uuid) returns boolean` → Like positivo en los dos sentidos entre `auth.uid()` y `other`.
+- `public.blocked_with_me(other uuid) returns boolean` → bloqueo en cualquier dirección entre `auth.uid()` y `other`.
+- Ambas `SECURITY DEFINER`, `STABLE`, `SET search_path = public`, y false si `auth.uid()` es nulo. `REVOKE` de `public` y `anon`, y `GRANT EXECUTE` a `authenticated` y `service_role`.
+- Por RPC solo revelan relaciones propias. El Match ya es visible para la persona. Que alguien me bloqueó también se deduce del comportamiento, así que es un riesgo aceptado, a documentar [Decisión].
+
+**Políticas de messages a recrear:**
+- `Read own conversations`: `(auth.uid() = sender OR auth.uid() = recipient) AND NOT blocked_with_me(CASE WHEN auth.uid() = sender THEN recipient ELSE sender END)`.
+- `Send to matches`: `auth.uid() = sender AND i_am_matched_with(recipient) AND NOT blocked_with_me(recipient)`.
+- [Decisión]: ¿la lectura del historial también exige un Match vigente, o basta con que no haya bloqueo? Por mínimo privilegio, se recomienda exigir el Match vigente también para leer.
+
+**Funciones antiguas:** antes de revocar, comprobar que ninguna otra política, función o vista las usa (consulta de dependencias en `pg_policies` y `pg_depend`) [Confirmado hoy: solo las dos políticas de messages; hay que repetir la comprobación justo antes de migrar]. Después:
+- `REVOKE EXECUTE ... FROM public, anon, authenticated`.
+- `COMMENT ... 'DEPRECATED: replaced by i_am_matched_with / blocked_with_me'`.
+- No se borran.
+- En el cliente no hay usos [Confirmado].
+
+**Archivos/objetos:**
+- 1 migración generada con la herramienta: `can_view_profile`, 2 helpers nuevos, 2 políticas de messages, revokes y comentarios.
+- Código de la app: ninguno.
+- `AGENTS.md`: regla de migraciones y una línea sobre el modelo de autorización.
 
 ## C3 — Borrado de cuenta idempotente y reanudable
 
@@ -144,24 +186,27 @@ C1+C2 (un cambio pequeño y revisable) → probar/revisar → C3 → probar/revi
 ## Criterios de aceptación y pruebas
 Se hacen solo con 2 o 3 cuentas de prueba (A, B, C) con correos de prueba y datos inventados. Nunca con datos personales reales.
 
-- **C1, con SQL/RLS** (transacción con `set local role authenticated` y `request.jwt.claims`; siempre ROLLBACK):
-  - A ve su propio perfil.
-  - A, compatible con B, ve a B y sus fotos.
-  - A pasa a C (incompatible) y no ve a C ni sus fotos.
-  - A da like a C y ve a C.
-  - C recibió un Like de A, no son compatibles y no hay Match: C no ve a A ni sus fotos.
-  - C recibió un Like de A, es compatible y no hay Match: C ve a A solo como candidato normal. Su lugar y sus datos son idénticos a los que tendría sin ese Like (se compara con y sin la fila de likes).
-  - No existe ninguna consulta ni RPC que devuelva quién me dio Like antes del Match.
-  - Hay Match A↔B: ambos se ven en Matches y pueden chatear. Con un solo Like, el chat se rechaza.
-  - Bloqueo en cualquier dirección: no hay perfil, ni fotos, ni sugerencia.
-  - Regla >80 % (cuando se implemente): con 80 % exacto no se sugiere y con 80,01 % sí, sin cambiar por los Likes recibidos. Va como test Vitest de la función de umbral.
-  - Bloqueo A→B o B→A: ninguno ve al otro.
-  - `anon` recibe un error de permiso.
-  - `_target` con un valor que no es UUID devuelve false sin error.
+- **C1, con SQL/RLS** (cuentas A, B, C; transacción con `set local role authenticated` y `request.jwt.claims`; siempre ROLLBACK):
+  - A ve su propio perfil y sus fotos.
+  - A y B compatibles, sin Likes: A ve a B y B ve a A (espejo).
+  - A y C incompatibles. A da Like a C, sin Match: A **no** obtiene acceso por ese Like.
+  - Espejo: C no ve a A por el Like recibido.
+  - A y C incompatibles, con Likes mutuos (Match): ambos se ven en los dos sentidos.
+  - Like negativo A→C o C→A, incompatibles: ninguno ve al otro.
+  - Like negativo y compatibles: se ven solo como candidatos, el Like no cambia nada.
+  - A y B compatibles, B da Like a A: A ve a B exactamente igual que sin el Like. Se comparan la fila de `get_candidates`, su posición y sus campos, con y sin el Like.
+  - Ninguna consulta ni RPC accesible devuelve quién me dio Like antes del Match. `likes` solo deja leer filas donde soy liker o liked; revisar la interfaz para que no use las filas "liked = yo" sin Match [Pendiente: hoy `getMatches` las lee para calcular Matches, pero no las muestra].
+  - Bloqueo A→B y por separado B→A, con compatibilidad y con Match: ninguno ve al otro, no hay fotos ni sugerencia.
+  - Sin sesión (`anon`): error de permiso.
+  - `_target` que no es UUID: devuelve false sin error.
+  - Umbral >80 % (cuando se implemente, test Vitest): 80 % no se sugiere, 80,01 % sí. El resultado no cambia con los Likes recibidos.
 - **C2:**
-  - A no puede consultar `is_match(B,C)` (error de permiso).
-  - En un match A↔B, enviar y leer mensajes funciona.
-  - Con bloqueo en cualquier dirección, falla.
+  - A no puede ejecutar `is_match(B,C)` ni `is_blocked_between(B,C)` (permiso denegado).
+  - `i_am_matched_with(X)` solo informa de A.
+  - Con Match A↔B, sin bloqueo: los dos pueden enviar y leer.
+  - Con un solo Like, o un Like negativo: no se puede enviar.
+  - Bloqueo A→B y por separado B→A: ni enviar ni leer, en ambos sentidos.
+  - C no puede leer ni enviar en la conversación A↔B.
 - **C3, integración:**
   - La cuenta A tiene fotos, likes, mensajes con B, un bloqueo y una denuncia.
   - Tras borrar A, los residuos son 0 y los datos de B y C quedan intactos según la decisión sobre mensajes.
@@ -185,20 +230,21 @@ Se hacen solo con 2 o 3 cuentas de prueba (A, B, C) con correos de prueba y dato
 - La misma instancia sirve la vista previa y la app publicada: cualquier migración afecta a ambas. Por eso hace falta tu aprobación por cambio.
 
 ## Archivos y objetos que se tocarían
-- **C1+C2:** 1 migración (`can_view_profile`, esquema y funciones internas, 2 políticas de messages, revokes).
+- **C1+C2:** actualizar la regla de AGENTS.md y 1 migración generada con la herramienta (`can_view_profile`, `i_am_matched_with`, `blocked_with_me`, 2 políticas de messages, revokes y comentarios DEPRECATED).
 - **C3:** `src/lib/account.functions.ts`, `src/lib/account-deletion.server.ts` (nuevo), 1 o 2 migraciones (`account_deletions`, FK de messages según la decisión).
 - **C4:** 1 o 2 migraciones (`age_records`, `age_change_requests`, `audit_log`, roles opcionales, trigger), `src/routes/_authenticated/app.tsx`, `src/lib/venus.ts`, función de servidor nueva, tests en `src/test/`.
 - **C5:** 1 migración (`deletion_cooldowns`), secreto nuevo, función de servidor de alta, `src/routes/auth.tsx`, tarea de limpieza diaria.
 
 ## Decisiones de producto pendientes
-0. ~~¿El Like recibido da acceso?~~ Resuelto: **NO** (ver regla definitiva en C1).
-1. ¿Un Like que di sigue dando acceso si la otra persona deja de ser compatible?
+0. ~~¿Un Like individual (enviado o recibido) da acceso?~~ Resuelto: **NO**.
+1. ¿Leer el historial de chat exige un Match vigente? (se recomienda que sí)
+1b. Aceptar el riesgo de que `blocked_with_me` por RPC revele un bloqueo hacia mí.
 2. Qué hacer con los mensajes del usuario borrado en conversaciones ajenas.
 3. Retención de denuncias y bloqueos.
 4. Corrección de la fecha de nacimiento dentro de las 48 h y regla del 29 de febrero.
 5. Moderadores dentro o fuera de esta etapa.
 6. Verificación del teléfono por SMS.
-7. Mecanismo de migraciones frente a la regla de AGENTS.md.
+7. Aprobar la nueva redacción de la regla de migraciones en AGENTS.md.
 
 ## Fuera de alcance
 Diseño, funciones comerciales, chat nuevo, intereses y publicación.
